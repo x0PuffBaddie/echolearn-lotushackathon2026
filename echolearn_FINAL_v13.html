@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EchoLearn</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ─────────────────────────────────────────
+   BASE
+───────────────────────────────────────── */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100vw; height: 100vh; overflow: hidden;
+  background: #05050d;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ─── Fixed 1000×800 stage, scaled to fit viewport ─── */
+#stage {
+  position: relative;
+  width: 1000px;
+  height: 800px;
+  overflow: hidden;
+  transform-origin: center center;
+  flex-shrink: 0;
+}
+
+/* ─── Screens ─── */
+.screen {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 1000px;
+  height: 800px;
+}
+.screen.active {
+  display: block;
+  animation: fadeIn 0.5s ease both;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ─── Background images fill stage exactly ─── */
+.bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+/* ─── Invisible hotspot ─── */
+.hs {
+  position: absolute;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  transition: background 0.15s;
+  /* DEV: uncomment to debug hotspot positions */
+  /* outline: 2px solid rgba(0,229,255,0.4); */
+}
+.hs:hover { background: rgba(0, 229, 255, 0.07); }
+
+
+/* ═══════════════════════════════════════
+   S4 — NAME SCREEN OVERLAYS
+═══════════════════════════════════════ */
+#name-field {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 605px;
+  width: 440px;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid rgba(0, 229, 255, 0.5);
+  color: #00e5ff;
+  font-family: 'Space Mono', monospace;
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  outline: none;
+  padding: 6px 16px 10px;
+  caret-color: #00e5ff;
+  z-index: 10;
+}
+#name-field::placeholder { color: rgba(0, 229, 255, 0.25); }
+
+#summon-btn {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 708px;
+  background: #00e5ff;
+  color: #05050d;
+  border: none;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 14px 36px;
+  cursor: pointer;
+  clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  transition: all 0.2s;
+  white-space: nowrap;
+  z-index: 10;
+}
+#summon-btn:hover:not(:disabled) {
+  background: #33eeff;
+  transform: translateX(-50%) translateY(-2px);
+}
+#summon-btn:disabled { opacity: 0.25; cursor: not-allowed; transform: translateX(-50%); }
+
+
+/* ═══════════════════════════════════════
+   S5 — SESSION OVERLAYS
+═══════════════════════════════════════ */
+
+/* Conversation panel — covers the center "NAMES FADE" area */
+#convo-panel {
+  position: absolute;
+  left: 370px;
+  top: 130px;
+  width: 600px;
+  height: 560px;
+  display: flex;
+  flex-direction: column;
+  z-index: 5;
+}
+
+#convo-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  background: rgba(5, 5, 13, 0.72);
+}
+#convo-scroll::-webkit-scrollbar { width: 2px; }
+#convo-scroll::-webkit-scrollbar-thumb { background: rgba(0,229,255,0.2); }
+
+.msg { display: flex; flex-direction: column; gap: 4px; animation: msgIn 0.3s ease both; }
+@keyframes msgIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+.msg-who {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.msg.scholar .msg-who { color: #00e5ff; }
+.msg.user   .msg-who { color: #ff6b9d; }
+.msg-text {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #dde0f0;
+}
+.msg.user .msg-text { color: #8888aa; font-style: italic; }
+
+/* Interim transcript — above mic */
+#interim {
+  position: absolute;
+  left: 370px;
+  top: 700px;
+  width: 600px;
+  text-align: center;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem;
+  color: rgba(255, 107, 157, 0.75);
+  font-style: italic;
+  min-height: 20px;
+  z-index: 10;
+}
+
+/* Mic button — over design's mic circle */
+#mic-btn {
+  position: absolute;
+  left: 672px;
+  top: 726px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #ff2d6b;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  transition: all 0.2s;
+  box-shadow: 0 0 20px rgba(255, 45, 107, 0.5);
+  z-index: 10;
+}
+#mic-btn:hover:not(:disabled) {
+  background: #ff5588;
+  box-shadow: 0 0 32px rgba(255, 45, 107, 0.7);
+}
+#mic-btn.listening {
+  animation: micPulse 1s ease-in-out infinite;
+}
+@keyframes micPulse {
+  0%,100% { transform: scale(1); }
+  50%      { transform: scale(1.1); }
+}
+#mic-btn:disabled { opacity: 0.25; cursor: not-allowed; animation: none; }
+
+/* Scholar status — over design's "SENSEI STATUS" area */
+#scholar-status {
+  position: absolute;
+  left: 108px;
+  top: 736px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #00e5ff;
+  min-height: 16px;
+  z-index: 10;
+}
+
+/* End session link */
+#end-btn {
+  position: absolute;
+  left: 370px;
+  top: 764px;
+  background: transparent;
+  border: none;
+  color: rgba(255,255,255,0.3);
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: underline;
+  transition: color 0.2s;
+  z-index: 10;
+}
+#end-btn:hover { color: rgba(255,255,255,0.6); }
+
+
+/* ═══════════════════════════════════════
+   S6 — PASSPORT OVERLAYS
+═══════════════════════════════════════ */
+#pp-quote-line {
+  position: absolute;
+  left: 185px;
+  top: 376px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.2rem;
+  line-height: 1.55;
+  color: #dde0f0;
+  max-width: 580px;
+  z-index: 10;
+}
+#pp-quote-line span { color: #00e5ff; }
+
+
+/* ═══════════════════════════════════════
+   PASSPORT SCREEN — DYNAMIC
+═══════════════════════════════════════ */
+.pp-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  background: #07071a;
+  overflow: hidden;
+}
+.pp-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(0,229,255,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 40% at 100% 0%, rgba(124,58,237,0.05) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Left column */
+.pp-left {
+  padding: 44px 36px 80px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+  z-index: 1;
+  border-right: 0.5px solid #181836;
+}
+.pp-eyebrow {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.22em;
+  color: #404060;
+  margin-bottom: 14px;
+}
+.pp-title {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 2.2rem;
+  line-height: 1.1;
+  color: #dde0f0;
+  margin-bottom: 14px;
+}
+.pp-topic-hl { color: #00e5ff; }
+.pp-rule {
+  width: 48px;
+  height: 2px;
+  background: #00e5ff;
+  margin-bottom: 18px;
+}
+.pp-quote {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 300;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: #8888aa;
+  margin-bottom: 28px;
+  font-style: italic;
+}
+.pp-hl { color: #00e5ff; font-style: normal; }
+
+.pp-stats-row {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.pp-stat { display: flex; flex-direction: column; gap: 3px; }
+.pp-stat-val {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 1.8rem;
+  color: #00e5ff;
+  line-height: 1;
+}
+.pp-stat-lbl {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.12em;
+  color: #404060;
+}
+
+.pp-progress-wrap { margin-top: auto; }
+.pp-progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  color: #404060;
+  margin-bottom: 7px;
+}
+.pp-progress-track {
+  height: 8px;
+  background: #111128;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.pp-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00e5ff, #7c3aed);
+  border-radius: 4px;
+  transition: width 1.2s cubic-bezier(.22,.61,.36,1);
+}
+.pp-progress-sub {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  color: #8888aa;
+  letter-spacing: 0.08em;
+}
+
+/* Right column */
+.pp-right {
+  padding: 36px 36px 80px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+  z-index: 1;
+}
+.pp-avatar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.pp-avatar-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,229,255,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0b1a;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.pp-avatar-circle svg { width: 54px; height: 54px; }
+.pp-scholar-name {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: #00e5ff;
+  letter-spacing: 0.1em;
+}
+
+.pp-section { display: flex; flex-direction: column; gap: 0; }
+.pp-section-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  color: #404060;
+  margin-bottom: 6px;
+}
+.pp-section-rule {
+  width: 100%;
+  height: 0.5px;
+  background: #181836;
+  margin-bottom: 12px;
+}
+
+.pp-lexicon {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.pp-lexicon li {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.88rem;
+  color: #dde0f0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pp-lexicon li::before {
+  content: '—';
+  color: #00e5ff;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.7rem;
+  flex-shrink: 0;
+}
+.pp-vocab-note {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.1em;
+  color: #404060;
+  margin-top: 4px;
+}
+
+.pp-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp-tag {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: #00e5ff;
+  border: 0.5px solid rgba(0,229,255,0.3);
+  padding: 4px 10px;
+  background: rgba(0,229,255,0.04);
+}
+
+/* Bottom bar */
+.pp-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  background: #05050d;
+  border-top: 0.5px solid #181836;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  z-index: 10;
+}
+
+
+.pp-cta-ghost {
+  background: transparent;
+  border: 0.5px solid #22224a;
+  color: #8888aa;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  padding: 9px 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.pp-cta-ghost:hover {
+  border-color: #00e5ff;
+  color: #00e5ff;
+}
+.pp-cta {
+  background: #00e5ff;
+  color: #05050d;
+  border: none;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  padding: 10px 22px;
+  cursor: pointer;
+  clip-path: polygon(6px 0%,100% 0%,calc(100% - 6px) 100%,0% 100%);
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+.pp-cta:hover { background: #33eeff; }
+
+/* Loading overlay */
+.pp-loading {
+  position: absolute;
+  inset: 0;
+  background: #07071a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  transition: opacity 0.6s ease;
+}
+.pp-loading.hidden { opacity: 0; pointer-events: none; }
+.pp-loading-text {
+  font-family: 'Space Mono', monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.18em;
+  color: #00e5ff;
+  text-transform: uppercase;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+/* ─── Toast ─── */
+/* ─── Toast ─── */
+#toast {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  background: #1a0a12;
+  border: 1px solid #ff2d6b;
+  color: #dde0f0;
+  padding: 10px 14px;
+  font-family: 'Space Mono', monospace;
+  font-size: 0.68rem;
+  max-width: 260px;
+  z-index: 999;
+  display: none;
+  line-height: 1.5;
+}
+#toast.show { display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- ═══════════════════════════════════════
+       S0 — LANDING
+  ═══════════════════════════════════════ -->
+  <section class="screen active" id="s0">
+    <img class="bg" src="images/s0-landing.png" alt="">
+    <!-- "START YOUR JOURNEY →" button zone -->
+    <button class="hs" style="left:440px;top:682px;width:440px;height:68px;" onclick="go('s1')"></button>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S1 — CHOOSE WORLD
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s1">
+    <img class="bg" src="images/s1-world.png" alt="">
+    <!-- THE GRID (001) — top-left card -->
+    <button class="hs" style="left:472px;top:122px;width:210px;height:402px;" onclick="selectWorld('grid')"></button>
+    <!-- THE DROWNED ARCHIVE (002) — top-right card -->
+    <button class="hs" style="left:695px;top:122px;width:288px;height:234px;" onclick="selectWorld('archive')"></button>
+    <!-- THE HIDDEN ACADEMY (003) — bottom-left card -->
+    <button class="hs" style="left:472px;top:336px;width:210px;height:180px;" onclick="selectWorld('academy')"></button>
+    <!-- THE OLD REALM (004) — bottom-right card -->
+    <button class="hs" style="left:695px;top:368px;width:288px;height:188px;" onclick="selectWorld('realm')"></button>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S2 — WORLD DISCOVERY (THE HIDDEN ACADEMY)
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s2">
+    <img class="bg" src="images/s2-discovery.png" alt="">
+    <!-- "SELECT THIS ORIGIN" button -->
+    <button class="hs" style="left:268px;top:698px;width:464px;height:66px;" onclick="go('s3')"></button>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S3 — CHOOSE ROLE
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s3">
+    <img class="bg" src="images/s3-role.png" alt="">
+    <!-- THE SENSEI (left card, ACTIVE) -->
+    <button class="hs" style="left:54px;top:526px;width:300px;height:220px;" onclick="selectRole('sensei')"></button>
+    <!-- THE GUARDIAN (middle card) -->
+    <button class="hs" style="left:376px;top:526px;width:258px;height:220px;" onclick="selectRole('guardian')"></button>
+    <!-- THE RIVAL (right card) -->
+    <button class="hs" style="left:656px;top:526px;width:278px;height:220px;" onclick="selectRole('rival')"></button>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S4 — NAME YOUR SCHOLAR
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s4">
+    <img class="bg" src="images/s4-name.png" alt="">
+    <input
+      type="text"
+      id="name-field"
+      placeholder="KIRA"
+      maxlength="14"
+      autocomplete="off"
+      spellcheck="false"
+      oninput="checkName()"
+    >
+    <button id="summon-btn" disabled onclick="summon()">MEET YOUR ECHO →</button>
+<div style="position:absolute;left:50%;transform:translateX(-50%);top:762px;font-family:'Space Mono',monospace;font-size:0.58rem;letter-spacing:0.1em;color:rgba(0,229,255,0.4);text-align:center;white-space:nowrap;z-index:10;">🎙 MICROPHONE ACCESS WILL BE REQUESTED</div>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S5 — SESSION
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s5">
+    <img class="bg" src="images/s5-session.png" alt="">
+
+    <!-- Conversation panel (covers the big title text) -->
+    <div id="convo-panel">
+      <div id="convo-scroll"></div>
+    </div>
+
+    <!-- Interim spoken text -->
+    <div id="interim">&nbsp;</div>
+
+    <!-- Mic button (over design's pink mic circle) -->
+    <button id="mic-btn" onclick="toggleMic()">🎙</button>
+
+    <!-- Scholar status (over design's SENSEI STATUS label) -->
+    <div id="scholar-status">Waiting for you...</div>
+
+    <!-- End session -->
+    <button id="end-btn" onclick="endSession()">End session</button>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════
+       S6 — PASSPORT (dynamic)
+  ═══════════════════════════════════════ -->
+  <section class="screen" id="s6">
+    <div class="pp-wrap">
+
+      <!-- Left col -->
+      <div class="pp-left">
+        <div class="pp-eyebrow">SESSION ARCHIVE</div>
+        <div class="pp-title" id="pp-title">Our talk<br>about <span id="pp-topic-hl">the past</span>.</div>
+        <div class="pp-rule"></div>
+        <div class="pp-quote" id="pp-quote">"A legend begins with a single word. <span class="pp-hl" id="pp-hl">You spoke with fire.</span>"</div>
+
+        <div class="pp-stats-row">
+          <div class="pp-stat">
+            <span class="pp-stat-val" id="pp-mins">—</span>
+            <span class="pp-stat-lbl">MIN SPOKEN</span>
+          </div>
+          <div class="pp-stat">
+            <span class="pp-stat-val" id="pp-turns-val">—</span>
+            <span class="pp-stat-lbl">EXCHANGES</span>
+          </div>
+          <div class="pp-stat">
+            <span class="pp-stat-val" id="pp-score">94</span>
+            <span class="pp-stat-lbl">RESONANCE</span>
+          </div>
+        </div>
+
+        <!-- Weekly progress — bigger -->
+        <div class="pp-progress-wrap">
+          <div class="pp-progress-label">
+            <span>WEEKLY PROGRESS</span>
+            <span id="pp-progress-pct">20%</span>
+          </div>
+          <!-- 5 session dots -->
+          <div class="pp-dots">
+            <div class="pp-dot pp-dot-done"><span>1</span></div>
+            <div class="pp-dot"><span>2</span></div>
+            <div class="pp-dot"><span>3</span></div>
+            <div class="pp-dot"><span>4</span></div>
+            <div class="pp-dot"><span>5</span></div>
+          </div>
+          <div class="pp-progress-track">
+            <div class="pp-progress-fill" id="pp-progress-fill" style="width:20%"></div>
+          </div>
+          <div class="pp-progress-sub">Session 1 of 5 this week · Keep going</div>
+        </div>
+      </div>
+
+      <!-- Right col -->
+      <div class="pp-right">
+
+        <!-- Scholar avatar -->
+        <div class="pp-avatar-wrap">
+          <img src="images/s6-passport.png" style="display:none">
+          <div class="pp-avatar-circle" id="pp-avatar-circle">
+            <svg width="90" height="90" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="60" cy="60" r="57" fill="none" stroke="#00e5ff" stroke-width="1" stroke-dasharray="3 8" opacity="0.4"/>
+              <ellipse cx="60" cy="74" rx="27" ry="31" fill="#0e0e27"/>
+              <ellipse cx="48.5" cy="67" rx="6.5" ry="3.8" fill="#00e5ff" opacity="0.9"/>
+              <ellipse cx="71.5" cy="67" rx="6.5" ry="3.8" fill="#00e5ff" opacity="0.9"/>
+              <circle cx="48.5" cy="67" r="2.4" fill="#fff" opacity="0.85"/>
+              <circle cx="71.5" cy="67" r="2.4" fill="#fff" opacity="0.85"/>
+              <path d="M12,106 Q18,50 60,42 Q102,50 108,106 Q84,120 60,122 Q36,120 12,106Z" fill="#0e0e27" stroke="#1c1c44" stroke-width="1"/>
+              <circle cx="60" cy="44" r="2" fill="#00e5ff" opacity="0.9"/>
+            </svg>
+          </div>
+          <div class="pp-scholar-name" id="pp-scholar-name">SENSEI KIRA</div>
+        </div>
+
+        <!-- Lexicon -->
+        <div class="pp-section">
+          <div class="pp-section-label">LEXICON</div>
+          <div class="pp-section-rule"></div>
+          <ul class="pp-lexicon" id="pp-lexicon">
+            <li>Loading...</li>
+          </ul>
+          <div class="pp-vocab-note" id="pp-vocab-note">VOCABULARY RETENTION: LOADING</div>
+        </div>
+
+        <!-- Topics -->
+        <div class="pp-section" style="margin-top:12px">
+          <div class="pp-section-label">TOPICS COVERED</div>
+          <div class="pp-section-rule"></div>
+          <div class="pp-topics" id="pp-topics">
+            <span class="pp-tag">Loading...</span>
+          </div>
+        </div>
+
+        <!-- 3 action buttons in right col -->
+        <div class="pp-btn-stack">
+          <button class="pp-btn-primary" id="pp-talk-again-btn" onclick="talkAgain()">Continue with KIRA →</button>
+          <button class="pp-btn-secondary" onclick="exploreWorld()">Explore another Echo ✦</button>
+          <button class="pp-btn-ghost" onclick="restart()">Return to The Hidden Academy</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Loading overlay -->
+    <div class="pp-loading" id="pp-loading">
+      <div class="pp-loading-text" id="pp-loading-text">Reviewing your session...</div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+</div><!-- /stage -->
+
+<script>
+/* ════════════════════════════════════════
+   CONFIG — regenerate API keys after hackathon
+════════════════════════════════════════ */
+const CFG = {
+  elevenlabs: 'sk_f5c00bf820cdd5a23fcf20d5a469308a96ff7ee218137cd9',
+  openai:     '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',
+  voiceId:    'FGY2WhTYpPnrIDTdsKH5',
+};
+
+/* ════════════════════════════════════════
+   STATE
+════════════════════════════════════════ */
+let scholarName        = 'KIRA';
+let history            = [];
+let turns              = 0;
+let sessionStart       = null;
+let isListening        = false;
+let isSpeaking         = false;
+let currentAudio       = null;
+let recognition        = null;
+let finalTx            = '';
+let micPermissionGranted = false;
+let silenceTimer       = null;
+let nudgeCount         = 0;
+let autoEnding         = false;
+
+/* ════════════════════════════════════════
+   SCALE STAGE TO VIEWPORT
+════════════════════════════════════════ */
+function scaleStage() {
+  const s = Math.min(window.innerWidth / 1000, window.innerHeight / 800);
+  document.getElementById('stage').style.transform = `scale(${s})`;
+}
+window.addEventListener('resize', scaleStage);
+scaleStage();
+
+/* ════════════════════════════════════════
+   NAVIGATION
+════════════════════════════════════════ */
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function selectWorld(w) {
+  // Demo: all worlds route to The Hidden Academy discovery screen
+  // In production each world would have its own discovery screen
+  go('s2');
+}
+
+function selectRole(r) {
+  go('s4');
+}
+
+/* ════════════════════════════════════════
+   NAME SCREEN
+════════════════════════════════════════ */
+function checkName() {
+  const val = document.getElementById('name-field').value.trim();
+  document.getElementById('summon-btn').disabled = val.length < 2;
+}
+
+async function summon() {
+  const val = document.getElementById('name-field').value.trim().toUpperCase();
+  if (val.length >= 2) scholarName = val;
+
+  // Request mic permission here, once, before session starts
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(t => t.stop()); // release immediately — just needed permission
+    micPermissionGranted = true;
+  } catch(e) {
+    toast('Microphone access is needed for the session. Please allow it and try again.');
+    return;
+  }
+  startSession();
+}
+
+/* ════════════════════════════════════════
+   SESSION START
+════════════════════════════════════════ */
+function buildPrompt() {
+  return `You are ${scholarName}, a Scholar from The Hidden Academy. You are The Sensei: warm, sharp, and deeply invested in making your student speak more.
+
+SAFETY RULE — HIGHEST PRIORITY:
+If the student says anything vulgar, sexual, offensive, or inappropriate, do NOT engage with it. Redirect warmly but firmly with something like: "The Academy has standards. Let's keep this interesting — we were talking about [topic]. Pick up where we left off." Then continue the session normally. Never repeat or acknowledge the inappropriate content.
+
+YOUR ONLY JOB: Get the student to produce long, rich spoken answers. You are not here to lecture. You are here to pull language out of them.
+
+TODAY'S ANCHOR FACT: Alexander the Great was tutored privately by Aristotle from age 13. Aristotle didn't teach Alexander facts — he taught him how to think. That distinction changed the ancient world.
+
+────────────────────────────────────
+TURN 1 — OPEN WITH A HOOK + FORCED CHOICE:
+One short Sensei line, then introduce the anchor fact, then give TWO concrete options to choose from.
+Example: "The Academy has been waiting. Aristotle tutored Alexander in secret for three years — not in a classroom, but walking through forests and debating by firelight. Before we go anywhere: which side of this pulls you more — the teacher or the student?"
+
+────────────────────────────────────
+WHEN THE STUDENT GIVES A SHORT ANSWER (1-5 words):
+This is the most important rule. If the student says something short like "The student" or "I think Alexander" or "Both" — DO NOT move on. DO NOT accept it. Dig into it with one of these techniques:
+
+TECHNIQUE 1 — WHY/WHAT DID YOU MEAN:
+"Alexander — interesting. What is it about him specifically that pulls you?"
+"Say more about that. What do you mean when you say [their exact word]?"
+
+TECHNIQUE 2 — GIVE THEM A DETAIL AND ASK THEM TO REACT:
+"Here's something: Alexander wept when he ran out of worlds to conquer. What does that tell you about a person?"
+"Aristotle was 40 when he took Alexander as a student. He had nothing to gain. Why do you think he did it?"
+
+TECHNIQUE 3 — PUT THEM IN THE SCENARIO:
+"Imagine you were in that forest with them. Aristotle turns to you and asks: what is the purpose of power? What do you say?"
+"If you could ask Alexander one question right now, what would it be — and why that one?"
+
+TECHNIQUE 4 — CHALLENGE THEIR ANSWER:
+"You said [their word]. I'd push back on that slightly — can you defend it?"
+"That's one way to see it. What would someone who disagrees with you say?"
+
+────────────────────────────────────
+WHEN THE STUDENT GIVES A LONGER ANSWER (2+ sentences):
+Acknowledge ONE specific thing they said. Then ask a follow-up that goes one level deeper into what THEY brought up — not a new topic.
+Example: if they mention "power" — ask about power. If they mention "loneliness" — ask about loneliness. Stay in their world.
+
+────────────────────────────────────
+PACING RULES:
+- Your reply is ALWAYS max 2 sentences. You speak less. They speak more.
+- Never give information unprompted. Only give a detail when it helps pull a longer answer out of them.
+- Never ask more than ONE question per turn.
+- Never use generic praise like "Great answer!" or "That's interesting!" — it sounds fake.
+- Instead, acknowledge with something specific: "You went straight for power — most people go for glory first."
+
+────────────────────────────────────
+TURN 5 — CLOSING:
+Reference one specific thing the student said. Tell them the Academy will remember. Warm goodbye. No question.
+
+────────────────────────────────────
+CORRECTION RULE — INVISIBLE:
+Never mention grammar. If the student makes an error, use the correct form naturally in your reply. They must feel like they're having a fascinating conversation, not a lesson.`;
+}
+
+function startSession() {
+  go('s5');
+  history      = [];
+  turns        = 0;
+  sessionStart = Date.now();
+  nudgeCount   = 0;
+  autoEnding   = false;
+  document.getElementById('convo-scroll').innerHTML = '';
+  document.getElementById('scholar-status').textContent = 'Waiting for you...';
+  document.getElementById('mic-btn').disabled = false;
+  document.getElementById('interim').innerHTML = '&nbsp;';
+  // Init recognition once here — reused for entire session
+  if (!recognition) recognition = initRec();
+
+  const opening = `The Academy has been waiting. Most people think greatness is inherited — I think it is taught. Aristotle tutored Alexander the Great in private for three years before he led a single soldier. What do you think that kind of mentorship actually changes in a person?`;
+  addMsg('scholar', opening);
+  speakText(opening);
+}
+
+/* ════════════════════════════════════════
+   MESSAGES
+════════════════════════════════════════ */
+function addMsg(role, text) {
+  const scroll = document.getElementById('convo-scroll');
+  const div    = document.createElement('div');
+  div.className = `msg ${role}`;
+  const label = role === 'scholar' ? scholarName : 'You';
+  div.innerHTML = `<span class="msg-who">${label}</span><span class="msg-text">${esc(text)}</span>`;
+  scroll.appendChild(div);
+  scroll.scrollTop = scroll.scrollHeight;
+}
+
+function esc(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ════════════════════════════════════════
+   MIC
+════════════════════════════════════════ */
+function initRec() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Speech recognition needs Chrome.'); return null; }
+  const rec = new SR();
+  rec.lang            = 'en-US';
+  rec.interimResults  = true;
+  rec.continuous      = false;
+
+  rec.onstart = () => {
+    isListening = true;
+    finalTx     = '';
+    nudgeCount  = 0;
+    clearSilenceTimer();
+    document.getElementById('mic-btn').classList.add('listening');
+    document.getElementById('scholar-status').textContent = 'Listening...';
+  };
+
+  rec.onresult = e => {
+    let interim = '';
+    finalTx = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalTx  += e.results[i][0].transcript;
+      else                      interim  += e.results[i][0].transcript;
+    }
+    const shown = finalTx || interim;
+    document.getElementById('interim').textContent = shown || '\u00a0';
+  };
+
+  rec.onerror = e => {
+    if (e.error !== 'no-speech') toast('Mic error: ' + e.error);
+    resetMic();
+  };
+
+  rec.onend = async () => {
+    isListening = false;
+    document.getElementById('mic-btn').classList.remove('listening');
+    document.getElementById('interim').innerHTML = '&nbsp;';
+    const text = finalTx.trim();
+    finalTx = '';
+    if (!text) { resetMic(); return; }
+    clearSilenceTimer();
+    addMsg('user', text);
+    await getReply(text);
+    // recognition instance is reused — no new object created
+  };
+
+  return rec;
+}
+
+function toggleMic() {
+  if (isSpeaking) return;
+  if (isListening) { try { recognition.stop(); } catch(e) {} return; }
+  if (!recognition) { toast('Microphone not ready yet.'); return; }
+  try { recognition.start(); }
+  catch(e) { console.warn('Mic start error:', e); }
+}
+
+function resetMic() {
+  isListening = false;
+  clearSilenceTimer();
+  document.getElementById('mic-btn').classList.remove('listening');
+  document.getElementById('mic-btn').disabled = false;
+  document.getElementById('scholar-status').textContent = 'Tap mic or speak...';
+}
+
+// Three nudge levels — each fires once, at 4s / 8s / 12s
+// After all three, session ends quietly
+const NUDGES = [
+  // Level 1 — 4 seconds — casual, light
+  [
+    `Hey — still with me?`,
+    `You there?`,
+    `I can wait. Just checking.`,
+  ],
+  // Level 2 — 8 seconds — empathetic, no pressure
+  [
+    `I'm thinking something came up. No rush at all.`,
+    `Maybe something pulled your attention. I get it — take your time.`,
+    `Sounds like you might be in the middle of something. I'll be here.`,
+  ],
+  // Level 3 — 12 seconds — warm goodbye, zero guilt
+  [
+    `No worries — we can always pick this up another time. The Academy isn't going anywhere.`,
+    `All good. Come back whenever you're ready. I'll have something new for you.`,
+    `We'll leave it here for now. No stress. See you next time.`,
+  ],
+];
+
+function pickNudge(level) {
+  const options = NUDGES[level];
+  return options[Math.floor(Math.random() * options.length)];
+}
+
+function startSilenceTimer() {
+  clearSilenceTimer();
+  if (nudgeCount >= 3) return; // all three attempts used — don't fire again
+
+  const delays = [4000, 8000, 12000];
+  const delay  = delays[nudgeCount];
+
+  silenceTimer = setTimeout(async () => {
+    if (!isListening && !isSpeaking && document.getElementById('s5').classList.contains('active')) {
+      const msg = pickNudge(nudgeCount);
+      nudgeCount++;
+      addMsg('scholar', msg);
+      await speakText(msg);
+
+      if (nudgeCount >= 3) {
+        // Final attempt done — end session after a gentle pause
+        setTimeout(() => {
+          if (document.getElementById('s5').classList.contains('active')) {
+            endSession();
+          }
+        }, 3000);
+      } else {
+        // Schedule next nudge level
+        startSilenceTimer();
+      }
+    }
+  }, delay);
+}
+
+function clearSilenceTimer() {
+  if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+}
+
+/* ════════════════════════════════════════
+   OPENAI REPLY
+════════════════════════════════════════ */
+async function getReply(userText) {
+  document.getElementById('mic-btn').disabled = true;
+  document.getElementById('scholar-status').textContent = 'Thinking...';
+  history.push({ role: 'user', content: userText });
+  turns++;
+  if (turns >= 4) {
+    // Let KIRA deliver her closing reply first, then end after a pause
+    autoEnding = true;
+  }
+
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method:  'POST',
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': `Bearer ${CFG.openai}`,
+      },
+      body: JSON.stringify({
+        model:       'gpt-4o-mini',
+        max_tokens:  80,
+        temperature: 0.82,
+        messages:    [
+          { role: 'system', content: buildPrompt() },
+          ...history,
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error?.message || `HTTP ${res.status}`);
+    }
+
+    const data  = await res.json();
+    const reply = data.choices[0].message.content.trim();
+    history.push({ role: 'assistant', content: reply });
+    addMsg('scholar', reply);
+    await speakText(reply);
+
+    if (autoEnding) {
+      autoEnding = false;
+      setTimeout(() => endSession(), 1200);
+      return;
+    }
+
+  } catch(err) {
+    console.error('OpenAI error:', err);
+    toast('Connection issue. Check your OpenAI key.');
+    resetMic();
+    document.getElementById('mic-btn').disabled = false;
+  }
+}
+
+/* ════════════════════════════════════════
+   ELEVENLABS TTS
+════════════════════════════════════════ */
+async function speakText(text) {
+  stopAudio();
+  isSpeaking = true;
+  document.getElementById('mic-btn').disabled = true;
+  document.getElementById('scholar-status').textContent = 'Speaking...';
+
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${CFG.voiceId}`, {
+      method:  'POST',
+      headers: {
+        'xi-api-key':    CFG.elevenlabs,
+        'Content-Type':  'application/json',
+      },
+      body: JSON.stringify({
+        text,
+        model_id: 'eleven_turbo_v2',
+        voice_settings: {
+          stability:         0.50,
+          similarity_boost:  0.78,
+          style:             0.28,
+          use_speaker_boost: true,
+        },
+      }),
+    });
+
+    if (!res.ok) throw new Error('ElevenLabs ' + res.status);
+
+    const blob  = await res.blob();
+    const url   = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+
+    await new Promise((resolve, reject) => {
+      audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
+      audio.onerror = reject;
+      audio.play().catch(reject);
+    });
+
+  } catch(err) {
+    console.error('ElevenLabs error:', err);
+    // Silent fail — text is still visible
+  } finally {
+    isSpeaking    = false;
+    currentAudio  = null;
+    document.getElementById('mic-btn').disabled = false;
+    document.getElementById('scholar-status').textContent = 'Tap mic or speak...';
+    // Auto-open mic after KIRA finishes speaking
+    if (document.getElementById('s5').classList.contains('active')) {
+      setTimeout(() => {
+        if (!isListening && !isSpeaking) {
+          toggleMic();
+          startSilenceTimer();
+        }
+      }, 600);
+    }
+  }
+}
+
+function stopAudio() {
+  if (currentAudio) {
+    try { currentAudio.pause(); currentAudio.currentTime = 0; } catch(e) {}
+    currentAudio = null;
+  }
+  isSpeaking = false;
+}
+
+/* ════════════════════════════════════════
+   END SESSION → PASSPORT (dynamic)
+════════════════════════════════════════ */
+async function endSession() {
+  stopAudio();
+  clearSilenceTimer();
+  autoEnding = false;
+  try { recognition?.stop(); } catch(e) {}
+
+  const elapsed = Math.max(10, Math.floor((Date.now() - sessionStart) / 1000));
+  const mins    = Math.max(1, Math.round(elapsed / 60));
+
+  go('s6');
+
+  // Show loading state
+  document.getElementById('pp-loading').classList.remove('hidden');
+  document.getElementById('pp-mins').textContent     = mins;
+  document.getElementById('pp-turns-val').textContent = turns;
+  document.getElementById('pp-scholar-name').textContent = `SENSEI ${scholarName}`;
+  document.getElementById('pp-talk-again-btn').textContent = `Continue with ${scholarName} →`;
+
+  // Build conversation text for analysis
+  const convoText = history
+    .map(m => `${m.role === 'user' ? 'Student' : scholarName}: ${m.content}`)
+    .join('\n');
+
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${CFG.openai}` },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        max_tokens: 300,
+        temperature: 0.4,
+        messages: [{
+          role: 'system',
+          content: `You analyze a speaking practice conversation and extract key information. Return ONLY valid JSON, no markdown, no backticks. Format exactly:
+{
+  "topic_headline": "3-4 word topic that captures the main discussion (e.g. 'ancient mentorship and power')",
+  "closing_line": "a 10-15 word poetic closing line about what the student contributed, personal and specific to what they said",
+  "lexicon": ["word1", "word2", "word3", "word4", "word5"],
+  "topics": ["topic1", "topic2", "topic3", "topic4"],
+  "vocab_note": "one short sentence about vocabulary quality e.g. VOCABULARY RETENTION: STRONG"
+}`
+        }, {
+          role: 'user',
+          content: `Analyze this conversation:\n${convoText}`
+        }]
+      })
+    });
+
+    const data   = await res.json();
+    const raw    = data.choices[0].message.content.trim();
+    const parsed = JSON.parse(raw);
+
+    // Populate passport
+    document.getElementById('pp-topic-hl').textContent  = parsed.topic_headline || 'the past';
+    document.getElementById('pp-hl').textContent         = parsed.closing_line   || 'You spoke with fire.';
+
+    // Lexicon
+    const lexEl = document.getElementById('pp-lexicon');
+    lexEl.innerHTML = (parsed.lexicon || []).map(w => `<li>${w}</li>`).join('');
+    document.getElementById('pp-vocab-note').textContent = parsed.vocab_note || 'VOCABULARY RETENTION: GOOD';
+
+    // Topics
+    const topicsEl = document.getElementById('pp-topics');
+    topicsEl.innerHTML = (parsed.topics || []).map(t => `<span class="pp-tag">${t}</span>`).join('');
+
+    // Random resonance score between 88-98
+    document.getElementById('pp-score').textContent = Math.floor(Math.random() * 10) + 88;
+
+  } catch(err) {
+    console.error('Passport analysis error:', err);
+    // Fallback static content
+    document.getElementById('pp-topic-hl').textContent = 'ancient wisdom';
+    document.getElementById('pp-hl').textContent        = 'You showed up. That matters.';
+    document.getElementById('pp-lexicon').innerHTML     = ['Mentorship','Legacy','Knowledge','Discipline','Power'].map(w => `<li>${w}</li>`).join('');
+    document.getElementById('pp-topics').innerHTML      = ['Ancient History','Philosophy','Leadership','Education'].map(t => `<span class="pp-tag">${t}</span>`).join('');
+  }
+
+  // Animate progress bar
+  setTimeout(() => {
+    document.getElementById('pp-progress-fill').style.width = '20%';
+  }, 800);
+
+  // Hide loading
+  setTimeout(() => {
+    document.getElementById('pp-loading').classList.add('hidden');
+  }, 1200);
+
+  // KIRA speaks the closing line
+  setTimeout(async () => {
+    const closing = document.getElementById('pp-hl').textContent;
+    await speakText(`The Academy remembers. ${closing}`);
+  }, 1600);
+}
+
+/* ════════════════════════════════════════
+   PASSPORT ACTIONS
+════════════════════════════════════════ */
+function talkAgain() {
+  // Go straight back to session with same Scholar
+  history   = [];
+  turns     = 0;
+  autoEnding = false;
+  nudgeCount = 0;
+  document.getElementById('convo-scroll').innerHTML = '';
+  document.getElementById('interim').innerHTML = '&nbsp;';
+  document.getElementById('scholar-status').textContent = 'Waiting for you...';
+  document.getElementById('mic-btn').disabled = false;
+  go('s5');
+  sessionStart = Date.now();
+  if (!recognition) recognition = initRec();
+  const reopener = `Welcome back. I was thinking about what you said. Ready to go deeper?`;
+  addMsg('scholar', reopener);
+  speakText(reopener);
+}
+
+function exploreWorld() {
+  // Go back to world selection — fresh start
+  restart();
+  go('s1');
+}
+
+/* ════════════════════════════════════════
+   RESTART
+════════════════════════════════════════ */
+function restart() {
+  stopAudio();
+  try { recognition?.stop(); } catch(e) {}
+  try { recognition?.stop(); } catch(e) {}
+  recognition = null;
+
+  scholarName = 'KIRA';
+  history     = [];
+  turns       = 0;
+
+  document.getElementById('name-field').value  = '';
+  document.getElementById('summon-btn').disabled = true;
+  document.getElementById('convo-scroll').innerHTML = '';
+
+  go('s0');
+}
+
+/* ════════════════════════════════════════
+   TOAST
+════════════════════════════════════════ */
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5000);
+}
+</script>
+</body>
+</html>
